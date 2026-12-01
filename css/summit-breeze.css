@@ -1,0 +1,26 @@
+
+.breeze-landscape{position:absolute;inset:0;overflow:hidden;z-index:-2}
+#header #banner{z-index:0;transform:none;will-change:auto}
+.breeze-sky{position:absolute;inset:0;overflow:hidden;pointer-events:none;z-index:1;mask-image:linear-gradient(#000 80%,transparent)}
+#header-outer{z-index:2}
+.breeze-star{position:absolute;width:3px;height:3px;background:#fff3ef;border-radius:50%;box-shadow:0 0 8px 2px #f7d9ec77;animation:breeze-twinkle var(--duration,5s) ease-in-out infinite;animation-delay:var(--delay,0s)}
+.breeze-star.cross{width:2px;height:10px;background:linear-gradient(transparent,#fff0f8,transparent);box-shadow:none;border-radius:0}
+.breeze-star.cross::after{content:'';position:absolute;width:10px;height:2px;top:4px;left:-4px;background:linear-gradient(90deg,transparent,#fff0f8,transparent)}
+.breeze-snow{position:absolute;left:var(--left);top:-16px;width:var(--size);height:var(--size);border-radius:50%;background:#fff0f5;opacity:0;filter:blur(var(--blur,0px));animation:breeze-snow var(--duration) linear infinite;animation-delay:var(--delay)}
+.breeze-shooting{position:absolute;left:65%;top:20%;width:100px;height:1px;background:linear-gradient(90deg,transparent,#fce5f1);transform:rotate(-32deg);opacity:0;animation:breeze-shooting 19s 5s linear infinite}
+.breeze-spark{position:fixed;left:0;top:0;pointer-events:none;z-index:999;will-change:transform,opacity;color:#dfb4da;line-height:1;background:currentColor;filter:drop-shadow(0 0 2px #fff) drop-shadow(0 0 4px #cba4df)}
+@keyframes breeze-twinkle{0%,100%{opacity:.15;transform:scale(.65)}50%{opacity:.9;transform:scale(1.1)}}
+@keyframes breeze-snow{0%{transform:translate3d(0,0,0);opacity:0}10%{opacity:.55}85%{opacity:.35}100%{transform:translate3d(-100px,500px,0);opacity:0}}
+@keyframes breeze-shooting{0%,2%,100%{opacity:0;translate:0 0}1%{opacity:.7}2%{translate:-230px 140px}}
+.breeze-still .breeze-sky{display:none}
+.breeze-still #banner{transform:none;will-change:auto}
+.breeze-paused .breeze-sky *,.breeze-sky-away .breeze-sky *{animation-play-state:paused}
+@media(prefers-reduced-motion:reduce){.breeze-sky{display:none}#header #banner{transform:none;will-change:auto}}
+@media print{.breeze-sky{display:none}}
+
+.breeze-spark-star{clip-path:polygon(50% 0,62% 37%,100% 50%,62% 63%,50% 100%,38% 63%,0 50%,38% 37%)}
+.breeze-spark-dot{border-radius:50%}
+
+.breeze-spark-petal{border-radius:85% 10% 75% 15%;filter:drop-shadow(0 0 1px #fff);background:linear-gradient(135deg,currentColor 35%,#fff0e9 160%)}
+.breeze-spark-streak{border-radius:3px;filter:drop-shadow(0 0 2px #fff) drop-shadow(0 0 3px currentColor)}
+.breeze-spark-ring{border:1.5px solid currentColor;border-radius:50%;background:none;box-sizing:border-box;filter:drop-shadow(0 0 2px #fff)}
