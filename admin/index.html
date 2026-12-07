@@ -707,6 +707,16 @@ function bindPreviewImages(){
     img.addEventListener("dragstart", function(e){ e.preventDefault(); });
     wrap.addEventListener("dragstart", function(e){ e.preventDefault(); });
 
+    // 刚上传的图还没构建完，站点路径会 404；先用 CDN 顶上，避免预览裂图
+    function tryCdn(){
+      var m = /^\/images\/uploads\/(.+)$/.exec(img.getAttribute("src") || "");
+      if (!m || img.getAttribute("data-cdn")) return;
+      img.setAttribute("data-cdn", "1");
+      img.src = "https://cdn.jsdelivr.net/gh/Winterwindww/Winterwindww.github.io@main/source/images/uploads/" + m[1];
+    }
+    img.addEventListener("error", tryCdn);
+    if (img.complete && img.naturalWidth === 0) tryCdn();
+
     var badge = document.createElement("span");
     badge.className = "rz-badge";
     var handle = document.createElement("span");
