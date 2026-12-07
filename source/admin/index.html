@@ -691,6 +691,12 @@ function bindPreviewImages(){
   Array.prototype.forEach.call(box.querySelectorAll("img"), function(img, i){
     if (img.parentNode && img.parentNode.classList && img.parentNode.classList.contains("rz-wrap")) return;
 
+    // GitHub 预览会把图片包成 <a target="_blank">，手柄点一下就会跳走，先把这层链接拆掉
+    var link = img.closest ? img.closest("a") : null;
+    if (link && link.parentNode && link.children.length === 1 && link.firstElementChild === img){
+      link.parentNode.replaceChild(img, link);
+    }
+
     var wrap = document.createElement("span");
     wrap.className = "rz-wrap";
     img.parentNode.insertBefore(wrap, img);
@@ -705,6 +711,7 @@ function bindPreviewImages(){
     badge.className = "rz-badge";
     var handle = document.createElement("span");
     handle.className = "rz-handle";
+    handle.addEventListener("click", function(e){ e.preventDefault(); e.stopPropagation(); });
     wrap.appendChild(badge);
     wrap.appendChild(handle);
 
