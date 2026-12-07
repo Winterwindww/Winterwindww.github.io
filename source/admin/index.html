@@ -134,8 +134,8 @@ textarea.body{min-height:420px;font-family:ui-monospace,SFMono-Regular,Menlo,Con
 .gbar .in{max-width:220px;padding:6px 10px;font-size:13px}
 
 /* ------- 预览里拖拽调整图片宽度 ------- */
-.rz-wrap{position:relative;display:inline-block;max-width:100%;vertical-align:top}
-.rz-wrap img{display:block}
+.rz-wrap{position:relative;display:block;width:max-content;max-width:100%;margin:0 auto;vertical-align:top}
+.rz-wrap img{display:block;-webkit-user-drag:none;user-select:none}
 .rz-badge{position:absolute;left:6px;top:6px;padding:1px 6px;border-radius:4px;background:rgba(20,30,45,.78);
   color:#fff;font-size:11px;line-height:1.6;pointer-events:none;display:none}
 .rz-handle{position:absolute;right:-5px;bottom:-5px;width:14px;height:14px;border-radius:3px;background:#fff;
@@ -669,14 +669,18 @@ function applyImageWidth(index, w){
     k++;
     if (k !== index) return all;
     hit = true;
+    var tag;
     if (md){
-      return '<img src="' + src.replace(/"/g, "&quot;") + '" alt="' +
+      tag = '<img src="' + src.replace(/"/g, "&quot;") + '" alt="' +
         String(alt || "").replace(/"/g, "&quot;") + '" width="' + w + '">';
+    } else if (/\bwidth\s*=\s*["']?\d+/i.test(all)){
+      tag = all.replace(/\bwidth\s*=\s*["']?\d+["']?/i, 'width="' + w + '"');
+    } else {
+      tag = all.replace(/\s*\/?>$/, ' width="' + w + '">');
     }
-    if (/\bwidth\s*=\s*["']?\d+/i.test(all)){
-      return all.replace(/\bwidth\s*=\s*["']?\d+["']?/i, 'width="' + w + '"');
-    }
-    return all.replace(/\s*\/?>$/, ' width="' + w + '">');
+    // 图片单独占一行并居中，和拖拽时的预览一致
+    if (!/\bstyle\s*=/i.test(tag)) tag = tag.replace(/\s*\/?>$/, ' style="display:block;margin:0 auto">');
+    return tag;
   });
   if (hit) setStatus("图片宽度已改为 " + w + " px，记得点「保存并发布」。", "done");
 }
@@ -691,6 +695,11 @@ function bindPreviewImages(){
     wrap.className = "rz-wrap";
     img.parentNode.insertBefore(wrap, img);
     wrap.appendChild(img);
+
+    // 关掉浏览器原生的图片拖拽，否则松手会把图片当地址打开
+    img.draggable = false;
+    img.addEventListener("dragstart", function(e){ e.preventDefault(); });
+    wrap.addEventListener("dragstart", function(e){ e.preventDefault(); });
 
     var badge = document.createElement("span");
     badge.className = "rz-badge";
