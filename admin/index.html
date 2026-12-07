@@ -731,13 +731,19 @@ function bindPreviewImages(){
 
     handle.addEventListener("pointerdown", function(e){
       e.preventDefault();
-      var startX = e.clientX, startW = img.getBoundingClientRect().width;
+      var startX = e.clientX, startY = e.clientY;
+      var rect = img.getBoundingClientRect();
+      var startW = rect.width, startH = rect.height || 1;
+      var ratio = startH / startW;          // 图片原始宽高比
       var maxW = Math.max(box.clientWidth, 120);
       wrap.classList.add("dragging");
-      handle.setPointerCapture(e.pointerId);
+      try { handle.setPointerCapture(e.pointerId); } catch (err) {}
 
       function move(ev){
-        var w = Math.min(Math.max(startW + ev.clientX - startX, 60), maxW);
+        var dx = ev.clientX - startX, dy = ev.clientY - startY;
+        // 横向、纵向哪个位移大就按哪个算，保证往下拖也能等比缩小
+        var w = Math.abs(dx) >= Math.abs(dy) ? startW + dx : (startH + dy) / ratio;
+        w = Math.min(Math.max(w, 60), maxW);
         img.style.width = w + "px";
         img.style.height = "auto";
         show(w);
