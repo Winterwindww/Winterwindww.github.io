@@ -117,7 +117,6 @@ textarea.body{min-height:420px;font-family:ui-monospace,SFMono-Regular,Menlo,Con
 /* ------- 图片上传 / 图片库 ------- */
 .imgbar{display:flex;align-items:center;gap:8px;margin-top:12px;flex-wrap:wrap}
 .imgbar .up{font-size:12.5px;color:var(--muted)}
-.imgbar select.in{width:auto;padding:5px 8px;font-size:12.5px}
 .dropzone{position:relative}
 .dropzone.over::after{content:"松开鼠标即可上传";position:absolute;inset:0;z-index:2;pointer-events:none;
   display:flex;align-items:center;justify-content:center;border:2px dashed var(--blue);border-radius:8px;
@@ -133,6 +132,16 @@ textarea.body{min-height:420px;font-family:ui-monospace,SFMono-Regular,Menlo,Con
 .gcell .gdel:hover{background:var(--err)}
 .gbar{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:12px;flex-wrap:wrap}
 .gbar .in{max-width:220px;padding:6px 10px;font-size:13px}
+
+/* ------- 预览里拖拽调整图片宽度 ------- */
+.rz-wrap{position:relative;display:inline-block;max-width:100%;vertical-align:top}
+.rz-wrap img{display:block}
+.rz-badge{position:absolute;left:6px;top:6px;padding:1px 6px;border-radius:4px;background:rgba(20,30,45,.78);
+  color:#fff;font-size:11px;line-height:1.6;pointer-events:none;display:none}
+.rz-handle{position:absolute;right:-5px;bottom:-5px;width:14px;height:14px;border-radius:3px;background:#fff;
+  border:1.5px solid var(--blue);cursor:nwse-resize;display:none;box-shadow:0 1px 4px rgba(0,0,0,.2);touch-action:none}
+.rz-wrap:hover .rz-badge,.rz-wrap:hover .rz-handle,.rz-wrap.dragging .rz-badge,.rz-wrap.dragging .rz-handle{display:block}
+.rz-wrap.dragging{outline:1px dashed var(--blue);outline-offset:2px}
 .pin{display:inline-block;margin-left:2px;padding:0 5px;border-radius:4px;background:var(--blue);color:#fff;font-size:11px;font-weight:600}
 @media(max-width:760px){
   main{flex-direction:column}
@@ -234,15 +243,6 @@ textarea.body{min-height:420px;font-family:ui-monospace,SFMono-Regular,Menlo,Con
           <button class="btn ghost sm" id="pickImg" type="button">＋ 上传图片</button>
           <span class="sep"></span>
           <button class="btn ghost sm" id="moreBtn" type="button">摘要分隔</button>
-          <span class="sep"></span>
-          <select class="in" id="imgWidth" title="插入图片时使用的宽度">
-            <option value="">原图宽度</option>
-            <option value="640">640px</option>
-            <option value="480">480px</option>
-            <option value="360">360px</option>
-            <option value="240">240px</option>
-            <option value="custom">自定义…</option>
-          </select>
           <span class="up">也可以直接把图片拖进来，或复制图片后在正文里 Ctrl+V 粘贴</span>
           <input type="file" id="imgFile" accept="image/*" multiple hidden>
         </div>
@@ -652,8 +652,91 @@ function renderPreview(){
         .replace(new RegExp(CUT_SENT, "g"), CUT_HTML);
     }
     if ($("tabPrev").classList.contains("on")) box.innerHTML = html || '<p class="dim">（没有内容）</p>';
+    bindPreviewImages();
   }).catch(function(e){
     box.innerHTML = '<p class="dim">预览失败：' + esc(e.message) + '（不影响保存）</p>';
+  });
+}
+
+// ---------- 预览里拖拽调整图片宽度 ----------
+var IMG_TOKEN = /(!\[([^\]]*)\]\(([^)\s]+)(?:\s+"[^"]*")?\))|(<img\b[^>]*>)/gi;
+
+// 把第 index 张图片的宽度写回正文：Markdown 图片转成 <img>，已有 <img> 就改 width
+function applyImageWidth(index, w){
+  var ta = $("fBody"), k = -1, hit = false;
+  IMG_TOKEN.lastIndex = 0;
+  ta.value = ta.value.replace(IMG_TOKEN, function(all, md, alt, src){
+    k++;
+    if (k !== index) return all;
+    hit = true;
+    if (md){
+      return '<img src="' + src.replace(/"/g, "&quot;") + '" alt="' +
+        String(alt || "").replace(/"/g, "&quot;") + '" width="' + w + '">';
+    }
+    if (/\bwidth\s*=\s*["']?\d+/i.test(all)){
+      return all.replace(/\bwidth\s*=\s*["']?\d+["']?/i, 'width="' + w + '"');
+    }
+    return all.replace(/\s*\/?>$/, ' width="' + w + '">');
+  });
+  if (hit) setStatus("图片宽度已改为 " + w + " px，记得点「保存并发布」。", "done");
+}
+
+function bindPreviewImages(){
+  var box = $("preview");
+  if (!box) return;
+  Array.prototype.forEach.call(box.querySelectorAll("img"), function(img, i){
+    if (img.parentNode && img.parentNode.classList && img.parentNode.classList.contains("rz-wrap")) return;
+
+    var wrap = document.createElement("span");
+    wrap.className = "rz-wrap";
+    img.parentNode.insertBefore(wrap, img);
+    wrap.appendChild(img);
+
+    var badge = document.createElement("span");
+    badge.className = "rz-badge";
+    var handle = document.createElement("span");
+    handle.className = "rz-handle";
+    wrap.appendChild(badge);
+    wrap.appendChild(handle);
+
+    function dims(w){
+      var ratio = img.naturalWidth ? img.naturalHeight / img.naturalWidth : 0;
+      return { w: Math.round(w), h: Math.round(w * ratio) };
+    }
+    function show(w){
+      var d = dims(w || img.getBoundingClientRect().width);
+      badge.textContent = d.w + " × " + d.h;
+      badge.style.display = "block";
+    }
+    wrap.addEventListener("mouseenter", function(){ show(); });
+    wrap.addEventListener("mouseleave", function(){
+      if (!wrap.classList.contains("dragging")) badge.style.display = "none";
+    });
+
+    handle.addEventListener("pointerdown", function(e){
+      e.preventDefault();
+      var startX = e.clientX, startW = img.getBoundingClientRect().width;
+      var maxW = Math.max(box.clientWidth, 120);
+      wrap.classList.add("dragging");
+      handle.setPointerCapture(e.pointerId);
+
+      function move(ev){
+        var w = Math.min(Math.max(startW + ev.clientX - startX, 60), maxW);
+        img.style.width = w + "px";
+        img.style.height = "auto";
+        show(w);
+      }
+      function up(){
+        handle.removeEventListener("pointermove", move);
+        handle.removeEventListener("pointerup", up);
+        wrap.classList.remove("dragging");
+        var w = Math.round(img.getBoundingClientRect().width);
+        badge.style.display = "none";
+        applyImageWidth(i, w);
+      }
+      handle.addEventListener("pointermove", move);
+      handle.addEventListener("pointerup", up);
+    });
   });
 }
 $("fBody").addEventListener("input", function(){
@@ -915,17 +998,6 @@ function insertAtCursor(text){
 }
 
 // 按工具栏选择的宽度生成图片标签；不选宽度就保留普通 Markdown 写法
-function imgMarkup(url, alt){
-  var sel = $("imgWidth");
-  var w = sel ? sel.value : "";
-  if (w === "custom"){
-    var input = prompt("输入显示宽度（像素，1-1600）：", "480");
-    if (input){ w = String(parseInt(input, 10) || ""); }
-  }
-  if (!w || !/^\d+$/.test(w)) return "![" + alt + "](" + url + ")";
-  w = Math.min(Math.max(parseInt(w, 10), 1), 1600);
-  return '<img src="' + url + '" alt="' + alt.replace(/"/g, "&quot;") + '" width="' + w + '">';
-}
 
 function handleFiles(input){
   var arr = Array.prototype.slice.call(input || []).filter(function(f){ return /^image\//.test(f.type); });
@@ -937,7 +1009,7 @@ function handleFiles(input){
       setStatus('<span class="spin"></span>处理图片：' + esc(f.name), "busy");
       return shrinkImage(f);
     }).then(uploadImage).then(function(url){
-      insertAtCursor(imgMarkup(url, String(f.name).replace(/\.[^.]*$/, "")));
+      insertAtCursor("![" + String(f.name).replace(/\.[^.]*$/, "") + "](" + url + ")");
       done++;
     }).catch(function(e){
       setStatus("图片上传失败（" + esc(f.name) + "）：" + esc(e.message), "fail");
@@ -1010,7 +1082,7 @@ function renderGallery(){
     var del = e.target.closest ? e.target.closest(".gdel") : null;
     if (del){ e.stopPropagation(); deleteImage(del.parentNode.getAttribute("data-name")); return; }
     var cell = e.target.closest ? e.target.closest(".gcell") : null;
-    if (cell) insertAtCursor(imgMarkup(IMGURL + "/" + cell.getAttribute("data-name"), ""));
+    if (cell) insertAtCursor("![](" + IMGURL + "/" + cell.getAttribute("data-name") + ")");
   });
 
   var filter = $("gFilter");
