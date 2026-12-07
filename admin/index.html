@@ -117,6 +117,7 @@ textarea.body{min-height:420px;font-family:ui-monospace,SFMono-Regular,Menlo,Con
 /* ------- 图片上传 / 图片库 ------- */
 .imgbar{display:flex;align-items:center;gap:8px;margin-top:12px;flex-wrap:wrap}
 .imgbar .up{font-size:12.5px;color:var(--muted)}
+.imgbar select.in{width:auto;padding:5px 8px;font-size:12.5px}
 .dropzone{position:relative}
 .dropzone.over::after{content:"松开鼠标即可上传";position:absolute;inset:0;z-index:2;pointer-events:none;
   display:flex;align-items:center;justify-content:center;border:2px dashed var(--blue);border-radius:8px;
@@ -233,6 +234,15 @@ textarea.body{min-height:420px;font-family:ui-monospace,SFMono-Regular,Menlo,Con
           <button class="btn ghost sm" id="pickImg" type="button">＋ 上传图片</button>
           <span class="sep"></span>
           <button class="btn ghost sm" id="moreBtn" type="button">摘要分隔</button>
+          <span class="sep"></span>
+          <select class="in" id="imgWidth" title="插入图片时使用的宽度">
+            <option value="">原图宽度</option>
+            <option value="640">640px</option>
+            <option value="480">480px</option>
+            <option value="360">360px</option>
+            <option value="240">240px</option>
+            <option value="custom">自定义…</option>
+          </select>
           <span class="up">也可以直接把图片拖进来，或复制图片后在正文里 Ctrl+V 粘贴</span>
           <input type="file" id="imgFile" accept="image/*" multiple hidden>
         </div>
@@ -904,6 +914,19 @@ function insertAtCursor(text){
   ta.focus();
 }
 
+// 按工具栏选择的宽度生成图片标签；不选宽度就保留普通 Markdown 写法
+function imgMarkup(url, alt){
+  var sel = $("imgWidth");
+  var w = sel ? sel.value : "";
+  if (w === "custom"){
+    var input = prompt("输入显示宽度（像素，1-1600）：", "480");
+    if (input){ w = String(parseInt(input, 10) || ""); }
+  }
+  if (!w || !/^\d+$/.test(w)) return "![" + alt + "](" + url + ")";
+  w = Math.min(Math.max(parseInt(w, 10), 1), 1600);
+  return '<img src="' + url + '" alt="' + alt.replace(/"/g, "&quot;") + '" width="' + w + '">';
+}
+
 function handleFiles(input){
   var arr = Array.prototype.slice.call(input || []).filter(function(f){ return /^image\//.test(f.type); });
   if (!arr.length){ setStatus("只能是图片文件", "fail"); return; }
@@ -914,7 +937,7 @@ function handleFiles(input){
       setStatus('<span class="spin"></span>处理图片：' + esc(f.name), "busy");
       return shrinkImage(f);
     }).then(uploadImage).then(function(url){
-      insertAtCursor("![" + String(f.name).replace(/\.[^.]*$/, "") + "](" + url + ")");
+      insertAtCursor(imgMarkup(url, String(f.name).replace(/\.[^.]*$/, "")));
       done++;
     }).catch(function(e){
       setStatus("图片上传失败（" + esc(f.name) + "）：" + esc(e.message), "fail");
@@ -987,7 +1010,7 @@ function renderGallery(){
     var del = e.target.closest ? e.target.closest(".gdel") : null;
     if (del){ e.stopPropagation(); deleteImage(del.parentNode.getAttribute("data-name")); return; }
     var cell = e.target.closest ? e.target.closest(".gcell") : null;
-    if (cell) insertAtCursor("![](" + IMGURL + "/" + cell.getAttribute("data-name") + ")");
+    if (cell) insertAtCursor(imgMarkup(IMGURL + "/" + cell.getAttribute("data-name"), ""));
   });
 
   var filter = $("gFilter");
