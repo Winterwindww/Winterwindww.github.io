@@ -127,6 +127,10 @@ textarea.body{min-height:420px;font-family:ui-monospace,SFMono-Regular,Menlo,Con
 .fmtbar .fmt b{font-weight:700}
 .fmtbar .fmt i{font-style:italic}
 .fmtbar .sep{width:1px;height:16px;background:var(--line);margin:0 2px}
+.fmtbar .draftst{margin-left:auto;font-size:11.5px;color:var(--muted)}
+.draftbar{display:flex;align-items:center;gap:8px;margin:0 0 12px;padding:8px 10px;border:1px solid #f3d38a;
+  background:#fff9ec;border-radius:8px;font-size:12.5px;color:#7a5b12;flex-wrap:wrap}
+.draftbar .btn{padding:4px 10px;font-size:12px}
 .dropzone{position:relative}
 .dropzone.over::after{content:"松开鼠标即可上传";position:absolute;inset:0;z-index:2;pointer-events:none;
   display:flex;align-items:center;justify-content:center;border:2px dashed var(--blue);border-radius:8px;
@@ -213,6 +217,11 @@ textarea.body{min-height:420px;font-family:ui-monospace,SFMono-Regular,Menlo,Con
       <div class="empty" id="emptyTip">从左边选一篇文章，或点「＋ 新建」开始写。</div>
 
       <div class="form" id="form">
+        <div class="draftbar" id="draftBar" hidden>
+          <span id="draftText">发现本地草稿</span>
+          <button class="btn ghost sm" id="draftResume" type="button">恢复</button>
+          <button class="btn ghost sm" id="draftDiscard" type="button">丢弃</button>
+        </div>
         <div class="row">
           <div class="col">
             <label class="f" for="fTitle">标题</label>
@@ -257,6 +266,7 @@ textarea.body{min-height:420px;font-family:ui-monospace,SFMono-Regular,Menlo,Con
           <span class="sep"></span>
           <button class="fmt" type="button" data-fmt="bold" title="加粗（Ctrl+B）"><b>B</b></button>
           <button class="fmt" type="button" data-fmt="italic" title="斜体（Ctrl+I）"><i>I</i></button>
+          <span class="draftst" id="draftSt"></span>
         </div>
 
         <div class="imgbar">
@@ -478,6 +488,78 @@ function updateUrl(){
   $("urlPreview").textContent = SITE + "/" + m[1] + "/" + m[2] + "/" + m[3] + "/" + encodeURIComponent(n) + "/";
 }
 
+/* ================== 草稿自动保存 ================== */
+// 只存本机 localStorage，不往仓库提交，避免每 20 秒触发一次构建
+var DRAFT_PREFIX = "wb_draft::";
+function draftKey(){ return DRAFT_PREFIX + (cur ? cur.name : "__new__"); }
+function draftData(){
+  return {
+    t: Date.now(),
+    title: $("fTitle").value, name: $("fName").value,
+    date: $("fDate").value, tags: $("fTags").value,
+    sticky: $("fSticky").value, body: $("fBody").value
+  };
+}
+function draftHasContent(d){
+  return !!(d && (d.title || d.body || d.tags || d.name));
+}
+function draftsEqual(a, b){
+  return !!(a && b) && a.title === b.title && a.name === b.name && a.date === b.date &&
+    a.tags === b.tags && a.sticky === b.sticky && a.body === b.body;
+}
+function saveDraft(){
+  if (!$("form").classList.contains("on")) return;
+  var d = draftData();
+  if (!draftHasContent(d)) return;
+  var key = draftKey(), json = JSON.stringify(d);
+  if (localStorage.getItem(key) === json) return;
+  try { localStorage.setItem(key, json); } catch (e) { return; }
+  $("draftSt").textContent = "草稿已自动保存 " + new Date().toTimeString().slice(0, 5);
+}
+function clearDraft(){
+  try { localStorage.removeItem(draftKey()); } catch (e) {}
+  $("draftSt").textContent = "";
+  $("draftBar").hidden = true;
+}
+function offerDraft(){
+  var raw = null;
+  try { raw = localStorage.getItem(draftKey()); } catch (e) {}
+  if (!raw){ $("draftBar").hidden = true; return; }
+  var d = null;
+  try { d = JSON.parse(raw); } catch (e) {}
+  if (!draftHasContent(d) || draftsEqual(d, draftData())){
+    $("draftBar").hidden = true;
+    if (draftHasContent(d)) { try { localStorage.removeItem(draftKey()); } catch (e) {} }
+    return;
+  }
+  var when = new Date(d.t || Date.now());
+  $("draftText").textContent = "发现 " + when.toLocaleString("zh-CN", {
+    month: "numeric", day: "numeric", hour: "2-digit", minute: "2-digit"
+  }) + " 的本地草稿，还没发布";
+  $("draftBar").hidden = false;
+}
+$("draftResume").onclick = function(){
+  var raw = null;
+  try { raw = localStorage.getItem(draftKey()); } catch (e) {}
+  if (!raw) return;
+  var d = null;
+  try { d = JSON.parse(raw); } catch (e) { return; }
+  $("fTitle").value = d.title || "";
+  $("fName").value = d.name || "";
+  $("fDate").value = d.date || nowInput();
+  $("fTags").value = d.tags || "";
+  $("fSticky").value = d.sticky || "";
+  $("fBody").value = d.body || "";
+  nameTouched = true;
+  $("draftBar").hidden = true;
+  setStatus("已恢复本地草稿", "done");
+  updateUrl();
+};
+$("draftDiscard").onclick = function(){ clearDraft(); setStatus("已丢弃本地草稿", "done"); };
+setInterval(saveDraft, 20000);
+document.addEventListener("visibilitychange", function(){ if (document.hidden) saveDraft(); });
+window.addEventListener("beforeunload", function(){ saveDraft(); });
+
 /* ================== 登录 ================== */
 function login(tk){
   token = tk;
@@ -573,6 +655,7 @@ function renderList(){
 
 /* ================== 编辑器 ================== */
 function openPost(p){
+  saveDraft();
   gh("/repos/" + REPO + "/contents/" + encPath(POSTS + "/" + p.name) + "?ref=" + BRANCH).then(function(d){
     var txt = b64dec(d.content || "");
     var parsed = parsePost(txt);
@@ -592,6 +675,7 @@ function openPost(p){
     renderList();
     updateUrl();
     $("fBody").focus();
+    offerDraft();
   }).catch(function(e){
     alert("打开失败：" + e.message);
   });
@@ -798,6 +882,7 @@ $("fBody").addEventListener("input", function(){
 });
 
 function newPost(){
+  saveDraft();
   cur = null;
   $("fTitle").value = ""; $("fName").value = "";
   $("fDate").value = nowInput(); $("fTags").value = "";
@@ -810,6 +895,7 @@ function newPost(){
   renderList();
   updateUrl();
   $("fTitle").focus();
+  offerDraft();
 }
 $("newBtn").onclick = newPost;
 $("cancelBtn").onclick = function(){ cur = null; showForm(false); renderList(); };
@@ -854,6 +940,7 @@ function save(){
   var title = $("fTitle").value.trim();
   if (!title){ alert("请先填标题"); $("fTitle").focus(); return; }
   saving = true;
+  var draftKeyBefore = draftKey();
 
   var name  = slugify($("fName").value.trim() || title);
   var date  = dateFromInput($("fDate").value) || dateFromInput(nowInput());
@@ -904,6 +991,8 @@ function save(){
     nameTouched = true;
     $("delBtn").hidden = false;
     renderList();
+    try { localStorage.removeItem(draftKeyBefore); } catch (e) {}
+    clearDraft();
     setStatus("已提交，GitHub 正在构建…", "busy");
     loadList();     // 后台静默刷新，拿回服务端的真实状态
     watchBuild();
@@ -932,6 +1021,7 @@ $("delBtn").onclick = function(){
     body: JSON.stringify({ message:"删除文章：" + $("fTitle").value, sha: cur.sha, branch: BRANCH })
   }).then(function(){
     setStatus("已删除，等待构建…", "busy");
+    clearDraft();
     cur = null; showForm(false); loadList(); watchBuild();
   }).catch(function(e){
     setStatus("删除失败：" + e.message, "fail");
