@@ -117,6 +117,16 @@ textarea.body{min-height:420px;font-family:ui-monospace,SFMono-Regular,Menlo,Con
 /* ------- 图片上传 / 图片库 ------- */
 .imgbar{display:flex;align-items:center;gap:8px;margin-top:12px;flex-wrap:wrap}
 .imgbar .up{font-size:12.5px;color:var(--muted)}
+
+/* ------- 正文格式工具条 ------- */
+.fmtbar{display:flex;align-items:center;gap:6px;margin-top:10px;flex-wrap:wrap}
+.fmtbar .fmt{padding:4px 10px;font-size:12.5px;line-height:1.5;border:1px solid var(--line);border-radius:6px;
+  background:#fff;color:var(--text);transition:.15s}
+.fmtbar .fmt:hover{border-color:var(--blue);color:var(--blue)}
+.fmtbar .fmt:active{background:#eef5ff}
+.fmtbar .fmt b{font-weight:700}
+.fmtbar .fmt i{font-style:italic}
+.fmtbar .sep{width:1px;height:16px;background:var(--line);margin:0 2px}
 .dropzone{position:relative}
 .dropzone.over::after{content:"松开鼠标即可上传";position:absolute;inset:0;z-index:2;pointer-events:none;
   display:flex;align-items:center;justify-content:center;border:2px dashed var(--blue);border-radius:8px;
@@ -237,6 +247,16 @@ textarea.body{min-height:420px;font-family:ui-monospace,SFMono-Regular,Menlo,Con
             <button class="tab" id="tabLib" type="button">图片</button>
             <button class="tab" id="tabHelp" type="button">语法速查</button>
           </div>
+        </div>
+
+        <div class="fmtbar" role="toolbar" aria-label="正文格式">
+          <button class="fmt" type="button" data-fmt="p" title="普通正文（去掉标题标记）">正文</button>
+          <button class="fmt" type="button" data-fmt="h1" title="一级标题">H1</button>
+          <button class="fmt" type="button" data-fmt="h2" title="二级标题">H2</button>
+          <button class="fmt" type="button" data-fmt="h3" title="三级标题">H3</button>
+          <span class="sep"></span>
+          <button class="fmt" type="button" data-fmt="bold" title="加粗（Ctrl+B）"><b>B</b></button>
+          <button class="fmt" type="button" data-fmt="italic" title="斜体（Ctrl+I）"><i>I</i></button>
         </div>
 
         <div class="imgbar">
@@ -1028,6 +1048,74 @@ function insertAtCursor(text){
   ta.selectionStart = ta.selectionEnd = (before + ins).length;
   ta.focus();
 }
+
+/* ---------- 正文格式工具条 ---------- */
+// 用 execCommand 插入，保留浏览器撤销栈；失败再退回直接改 value
+function mdReplace(start, end, text, selStart, selEnd){
+  var ta = $("fBody"), v = ta.value, ok = false;
+  ta.focus();
+  ta.setSelectionRange(start, end);
+  try { ok = document.execCommand("insertText", false, text); } catch (e) {}
+  if (!ok) ta.value = v.slice(0, start) + text + v.slice(end);
+  if (selStart != null) ta.setSelectionRange(selStart, selEnd);
+  ta.dispatchEvent(new Event("input", { bubbles: true }));
+}
+
+// level=0 恢复普通正文，1/2/3 对应 # ## ###
+function mdHeading(level){
+  var ta = $("fBody"), v = ta.value;
+  var s = ta.selectionStart || 0, e = ta.selectionEnd || 0;
+  var lineStart = v.lastIndexOf("\n", s - 1) + 1;
+  var lineEnd = v.indexOf("\n", e);
+  if (lineEnd < 0) lineEnd = v.length;
+
+  var lines = v.slice(lineStart, lineEnd).split("\n").map(function(line){
+    line = line.replace(/^\s*#{1,6}\s+/, "");
+    return level ? (new Array(level + 1).join("#") + " " + line) : line;
+  });
+  var next = lines.join("\n");
+  mdReplace(lineStart, lineEnd, next, lineStart, lineStart + next.length);
+}
+
+function mdWrap(mark){
+  var ta = $("fBody"), v = ta.value;
+  var s = ta.selectionStart || 0, e = ta.selectionEnd || 0;
+  var sel = v.slice(s, e), len = mark.length;
+
+  // 选区内已经包着标记：去掉
+  if (sel.length >= len * 2 && sel.slice(0, len) === mark && sel.slice(-len) === mark){
+    var inner = sel.slice(len, -len);
+    mdReplace(s, e, inner, s, s + inner.length);
+    return;
+  }
+  // 选区外侧紧挨着标记：去掉
+  if (v.slice(s - len, s) === mark && v.slice(e, e + len) === mark){
+    mdReplace(s - len, e + len, sel, s - len, s - len + sel.length);
+    return;
+  }
+  mdReplace(s, e, mark + sel + mark, s + len, s + len + sel.length);
+}
+
+Array.prototype.forEach.call(document.querySelectorAll(".fmtbar .fmt"), function(btn){
+  btn.addEventListener("mousedown", function(e){ e.preventDefault(); });  // 别抢走正文焦点
+  btn.addEventListener("click", function(){
+    var f = btn.getAttribute("data-fmt");
+    if (f === "bold") mdWrap("**");
+    else if (f === "italic") mdWrap("*");
+    else if (f === "p") mdHeading(0);
+    else if (f === "h1") mdHeading(1);
+    else if (f === "h2") mdHeading(2);
+    else if (f === "h3") mdHeading(3);
+  });
+});
+
+$("fBody").addEventListener("keydown", function(e){
+  if ((e.ctrlKey || e.metaKey) && !e.shiftKey && !e.altKey){
+    var k = String(e.key).toLowerCase();
+    if (k === "b"){ e.preventDefault(); mdWrap("**"); }
+    else if (k === "i"){ e.preventDefault(); mdWrap("*"); }
+  }
+});
 
 // 按工具栏选择的宽度生成图片标签；不选宽度就保留普通 Markdown 写法
 
